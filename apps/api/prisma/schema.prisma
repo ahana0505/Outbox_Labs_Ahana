@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  avatar       String?
+  passwordHash String?
+  slackToken   String?
+  slackTeamId  String?
+  emails       Email[]
+  attachments  EmailAttachment[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Email {
+  id             String      @id @default(cuid())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  from            String
+  to              String
+  subject         String
+  body            String      @db.Text
+  bodyHtml        String?     @db.Text
+  isStarred       Boolean     @default(false)
+  archivedAt      DateTime?
+  deletedAt       DateTime?
+  status          EmailStatus @default(SCHEDULED)
+  scheduledAt     DateTime
+  sentAt          DateTime?
+  failedAt        DateTime?
+  error           String?     @db.Text
+  idempotencyKey  String
+  batchId         String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, status, scheduledAt])
+  @@index([userId, sentAt])
+}
+
+model QueueOutbox {
+  id          String   @id @default(cuid())
+  emailId     String   @unique
+  runAt       DateTime
+  hourlyLimit Int?
+  delayMs     Int?
+  publishedAt DateTime?
+  attempts    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@index([publishedAt, createdAt])
+}
+
+model EmailAttachment {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  batchId       String
+  fileName      String
+  contentType   String
+  contentBase64 String   @db.Text
+  createdAt     DateTime @default(now())
+
+  @@unique([userId, batchId, fileName])
+  @@index([userId, batchId])
+}
+
+enum EmailStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+}
